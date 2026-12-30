@@ -2,4 +2,7 @@
 name = "fraude-lakehouse-ml"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "databricks-sdk>=0.180.0",
+    "psycopg[binary]>=3.3.11",
+]
