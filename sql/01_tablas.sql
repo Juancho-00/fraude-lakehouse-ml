@@ -41,3 +41,24 @@ CREATE INDEX IF NOT EXISTS ix_txn_payer ON transactions(payer_user_id, txn_ts);
 CREATE INDEX IF NOT EXISTS ix_txn_pair  ON transactions(payer_user_id, payee_vpa);
 CREATE INDEX IF NOT EXISTS ix_txn_payee ON transactions(payee_vpa, txn_ts);
 
+CREATE TABLE IF NOT EXISTS complaints(
+    complaint_id TEXT PRIMARY KEY,
+    txn_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    raised_at TIMESTAMPTZ NOT NULL,
+    channel TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE SCHEMA IF NOT EXISTS sim;
+CREATE TABLE IF NOT EXISTS sim.fraud_truth (
+  txn_id TEXT PRIMARY KEY,
+  pattern TEXT NOT NULL,                  
+  incident_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sim.actors (actor_id TEXT PRIMARY KEY, role TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sim.settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
