@@ -62,3 +62,30 @@ CREATE TABLE IF NOT EXISTS sim.fraud_truth (
 );
 CREATE TABLE IF NOT EXISTS sim.actors (actor_id TEXT PRIMARY KEY, role TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sim.settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger AS $$
+BEGIN
+    NEW.updated_at := now();
+    RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER trg_updated
+BEFORE UPDATE ON users
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE TRIGGER trg_updated
+BEFORE UPDATE ON devices
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE TRIGGER trg_updated
+BEFORE UPDATE ON transactions
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE TRIGGER trg_updated
+BEFORE UPDATE ON complaints
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE TRIGGER trg_updated
+BEFORE UPDATE ON sim.fraud_truth
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
