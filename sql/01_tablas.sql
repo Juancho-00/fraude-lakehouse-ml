@@ -89,3 +89,9 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE OR REPLACE TRIGGER trg_updated
 BEFORE UPDATE ON sim.fraud_truth
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS ix_upd_users ON users(updated_at);
+CREATE INDEX IF NOT EXISTS ix_upd_devices ON devices(updated_at);
+CREATE INDEX IF NOT EXISTS ix_upd_transactions ON transactions(updated_at);
+CREATE INDEX IF NOT EXISTS ix_upd_complaints ON complaints(updated_at);
+CREATE INDEX IF NOT EXISTS ix_upd_sim_fraud_truth ON sim.fraud_truth(updated_at);
