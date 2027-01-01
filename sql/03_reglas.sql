@@ -1,3 +1,5 @@
+CREATE SCHEMA IF NOT EXISTS serving;
+
 CREATE OR REPLACE FUNCTION risk.evaluate_payment(
   p_user TEXT, p_amount NUMERIC, p_payee TEXT, p_device TEXT,
   p_at TIMESTAMPTZ DEFAULT now()
@@ -13,9 +15,11 @@ DECLARE
   v_dev_owner TEXT;
   v_new_payee BOOLEAN;
   v_avg NUMERIC;
-  v_hist INT,
+  v_hist INT;
   v_hour INT;
   v_to_person BOOLEAN;
+  v_level TEXT;
+  v_score INT;
 BEGIN
   
   -- Usuario inexistente
@@ -35,6 +39,20 @@ BEGIN
   IF EXISTS (SELECT 1 FROM risk.payee_blocklist b WHERE b.payee_vpa = p_payee) THEN
     RETURN QUERY SELECT 'DECLINE'::TEXT, ARRAY['El destinatario está en la lista de bloqueo']::TEXT[];
     RETURN;
+  END IF;
+
+  -- Riesgo del modelo (se salta si aún no existe o si un analista descartó la cuenta)
+  IF to_regclass('serving.account_risk') IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM risk.account_reviews a WHERE a.payee_vpa = p_payee) THEN
+    EXECUTE 'SELECT risk_level, risk_score FROM serving.account_risk WHERE payee_vpa = $1'
+      INTO v_level, v_score USING p_payee;
+    IF v_level = 'high' THEN
+      RETURN QUERY SELECT 'DECLINE'::TEXT, ARRAY[format('El modelo marca al destinatario con riesgo alto (%s/100)', v_score)]::TEXT[];
+      RETURN;
+    ELSIF v_level = 'medium' THEN
+      v_decision := 'STEP_UP';
+      v_reasons := v_reasons || format('El modelo marca al destinatario con riesgo medio (%s/100)', v_score);
+    END IF;
   END IF;
 
   -- Lee todos los límites de una vez
