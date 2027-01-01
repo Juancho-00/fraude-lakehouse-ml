@@ -129,3 +129,35 @@ BEGIN
   RETURN QUERY SELECT v_decision, v_reasons;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION risk.authorize_payment(
+  p_user TEXT,
+  p_amount NUMERIC,
+  p_payee TEXT,
+  p_device TEXT
+) RETURNS TABLE (decision TEXT, reasons TEXT[], decision_id BIGINT, latency_ms NUMERIC)
+LANGUAGE plpgsql VOLATILE AS $$
+DECLARE
+  t0   TIMESTAMPTZ := clock_timestamp();
+  v_d  TEXT;
+  v_r  TEXT[];
+  v_id BIGINT;
+  v_ms NUMERIC;
+BEGIN
+  -- #1 Decide
+  SELECT e.decision, e.reasons INTO v_d, v_r
+  FROM risk.evaluate_payment(p_user, p_amount, p_payee, p_device) e;
+
+  -- #2 Mide, en milisegundos
+  v_ms := round((extract(epoch FROM clock_timestamp() - t0) * 1000)::NUMERIC, 3);
+
+  -- #3 Guarda
+  INSERT INTO risk.payment_decisions
+    (user_id, payee_vpa, amount, device_id, decision, reasons, latency_ms)
+  VALUES (p_user, p_payee, p_amount, p_device, v_d, v_r, v_ms)
+  RETURNING payment_decisions.decision_id INTO v_id;
+
+  -- #4 Responde
+  RETURN QUERY SELECT v_d, v_r, v_id, v_ms;
+END;
+$$;
