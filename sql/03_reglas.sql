@@ -12,6 +12,10 @@ DECLARE
   v_dev_first TIMESTAMPTZ;
   v_dev_owner TEXT;
   v_new_payee BOOLEAN;
+  v_avg NUMERIC;
+  v_hist INT,
+  v_hour INT;
+  v_to_person BOOLEAN;
 BEGIN
   
   -- Usuario inexistente
@@ -69,6 +73,38 @@ BEGIN
       END IF;
       v_reasons := v_reasons || 'Teléfono asociado a otro cliente'::TEXT;
     END IF;
+  END IF;
+
+  -- Gasto habitual: pagos exitosos de los últimos 30 días, antes de este
+  SELECT avg(t.amount), count(*) INTO v_avg, v_hist FROM transactions t
+  WHERE t.payer_user_id = p_user AND t.status = 'SUCCESS'
+    AND t.txn_ts >= p_at - interval '30 days' AND t.txn_ts < p_at;
+
+  v_hour := extract(hour FROM p_at AT TIME ZONE 'Asia/Kolkata');
+  v_to_person := p_payee NOT LIKE '%@apbiz'
+                 OR (r->>'new_payee_rules_p2p_only')::NUMERIC = 0;
+
+  -- Señal 4: madrugada
+  IF v_to_person
+     AND v_new_payee
+     AND v_hour BETWEEN 0 AND 4
+     AND p_amount > (r->>'night_new_payee_limit')::NUMERIC THEN
+    IF v_decision <> 'DECLINE' THEN
+      v_decision := 'STEP_UP';
+    END IF;
+    v_reasons := v_reasons || 'Pago de madrugada de monto alto a un destinatario nuevo'::TEXT;
+  END IF;
+
+  -- Señal 5: gasto inusual
+  IF v_to_person
+     AND v_new_payee
+     AND v_hist >= (r->>'min_history_payments')::NUMERIC
+     AND p_amount > (r->>'amount_spike_x')::NUMERIC * v_avg
+     AND p_amount >= (r->>'amount_spike_min')::NUMERIC THEN
+    IF v_decision <> 'DECLINE' THEN
+      v_decision := 'STEP_UP';
+    END IF;
+    v_reasons := v_reasons || 'Monto inusualmente alto respecto al historial del cliente'::TEXT;
   END IF;
 
   -- Sin señales graves
