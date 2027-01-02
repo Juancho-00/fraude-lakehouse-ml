@@ -4,3 +4,6 @@ _referencia/
 __pycache__
 .databricks
 mlruns
+# dbt
+dbt/**/target/
+dbt/**/logs/

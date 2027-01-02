@@ -1,0 +1,12 @@
+# Sin secretos: todo llega por variables de entorno (ver README.md).
+fraude_dbt:
+  target: dev
+  outputs:
+    dev:
+      type: databricks
+      catalog: workspace
+      schema: atliq_dbt_silver
+      host: "{{ env_var('DATABRICKS_HOST') | replace('https://', '') }}"
+      http_path: "{{ env_var('DATABRICKS_HTTP_PATH') }}"
+      token: "{{ env_var('DBT_ENV_SECRET_TOKEN') }}"
+      threads: 4

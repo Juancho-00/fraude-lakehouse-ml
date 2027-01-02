@@ -1,0 +1,35 @@
+# Pipeline declarativo de referencia. La transformación oficial es dbt/fraude_dbt.
+# Antes del primer despliegue, ejecuta lakehouse/pipeline/esquemas.sql.
+#   databricks bundle validate -p fraude-dev
+#   databricks bundle deploy   -p fraude-dev
+#   databricks bundle run fraude_pipeline -p fraude-dev
+bundle:
+  name: fraude-lakehouse-ml
+
+# Solo sube el código del pipeline, nada más del repo.
+sync:
+  paths:
+    - lakehouse/pipeline
+
+targets:
+  dev:
+    mode: development
+    default: true
+
+resources:
+  pipelines:
+    fraude_pipeline:
+      name: fraude-pipeline
+      catalog: workspace
+      schema: atliq_silver
+      serverless: true
+      continuous: false # por lotes: en modo continuo gastaría cuota todo el día
+      channel: CURRENT
+      root_path: lakehouse/pipeline
+      libraries:
+        - glob:
+            include: lakehouse/pipeline/transformaciones/**
+      configuration:
+        # Si algo falla, que falle una vez: cada reintento gasta cuota.
+        pipelines.numUpdateRetryAttempts: "0"
+        pipelines.maxFlowRetryAttempts: "0"

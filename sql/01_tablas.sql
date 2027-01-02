@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS complaints(
 CREATE SCHEMA IF NOT EXISTS sim;
 CREATE TABLE IF NOT EXISTS sim.fraud_truth (
   txn_id TEXT PRIMARY KEY,
-  pattern TEXT NOT NULL,                  
+  pattern TEXT NOT NULL,
   incident_id TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
