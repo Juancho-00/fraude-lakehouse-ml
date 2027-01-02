@@ -81,3 +81,47 @@ def guardar_marca(tabla: str, marca: str, filas: int, batch_id: str, status: str
             "status": status,
         },
     )
+
+
+def correr_cdc(tablas: list[str]) -> None:
+    """Orquesta la ingesta CDC para una lista de tablas con aislamiento de fallos y auditoría."""
+    batch_id = uuid.uuid4().hex[:8]
+    hasta_val = spark.sql(
+        "SELECT date_format(current_timestamp(), 'yyyy-MM-dd HH:mm:ss.SSSSSS')"
+    ).first()[0]
+    hasta = f"{hasta_val}+00:00"
+
+    print(f"=== Iniciando corrida CDC | Lote: {batch_id} | Corte: {hasta} ===")
+    fallidas = []
+
+    for tabla in tablas:
+        desde = leer_marca(tabla)
+        try:
+            filas = copiar_tabla(tabla, desde, hasta, batch_id)
+            nombre_tabla = tabla.split(".")[1]
+            destino = f"{BRONZE}.{nombre_tabla}_changes"
+
+            max_upd = (
+                spark.table(destino)
+                .select(F.date_format(F.max("updated_at"), "yyyy-MM-dd HH:mm:ss.SSSSSS"))
+                .first()[0]
+            )
+            marca_nueva = f"{max_upd}+00:00" if max_upd else desde
+
+            guardar_marca(tabla, marca_nueva, filas, batch_id, "OK")
+            print(
+                f"[OK]      {tabla}: {filas:,} filas | nueva marca: {marca_nueva}")
+
+        except Exception as e:
+            guardar_marca(tabla, desde, 0, batch_id, "FALLIDO")
+            fallidas.append(tabla)
+            print(f"[FALLIDO] {tabla}: 0 filas | error: {e}")
+
+    if fallidas:
+        raise RuntimeError(
+            f"Corrida CDC {batch_id} finalizó con errores en: {', '.join(fallidas)}")
+
+# COMMAND ----------
+
+
+correr_cdc(list(LLAVES))
