@@ -1,0 +1,19 @@
+name: fraude_dbt
+version: "1.0.0"
+profile: fraude_dbt
+
+flags:
+  send_anonymous_usage_stats: false
+
+# Esquemas distintos a los del pipeline declarativo: así se pueden comparar las dos versiones.
+models:
+  fraude_dbt:
+    silver:
+      +schema: atliq_dbt_silver
+      +materialized: incremental
+      +incremental_strategy: merge
+      # Una versión vieja que llegue tarde no puede pisar a una más nueva.
+      +matched_condition: DBT_INTERNAL_SOURCE.updated_at > DBT_INTERNAL_DEST.updated_at
+    gold:
+      +schema: atliq_dbt_gold
+      +materialized: table

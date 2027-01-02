@@ -1,0 +1,89 @@
+version: 2
+
+models:
+  - name: transactions
+    description: "Un pago válido por fila, en su versión vigente."
+    columns:
+      - name: txn_id
+        data_tests: [unique, not_null]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [SUCCESS, FAILED, DECLINED]
+  - name: transactions_quarantine
+    description: "Versiones de pagos que rompieron alguna regla, con el nombre de cada regla."
+  - name: users_history
+    description: "Todas las versiones de cada cliente: __START_AT y __END_AT marcan su vigencia."
+    columns:
+      - name: user_id
+        data_tests:
+          - not_null
+          - unique:
+              config:
+                where: "__END_AT is null"
+  - name: users
+    description: "Versión vigente de cada cliente."
+  - name: devices
+    description: "Teléfonos y su dueño."
+    columns:
+      - name: device_id
+        data_tests: [unique, not_null]
+  - name: payment_decisions
+    description: "Decisiones de Fraud Guard."
+    columns:
+      - name: decision_id
+        data_tests: [unique, not_null]
+  - name: case_reviews
+    description: "Veredictos de los analistas."
+    columns:
+      - name: txn_id
+        data_tests: [unique, not_null]
+  - name: fraud_truth
+    description: "Respuesta correcta del simulador; en la vida real no existe."
+    columns:
+      - name: txn_id
+        data_tests: [unique, not_null]
+  - name: complaints_ai_log
+    description: "Respuesta cruda de la IA, una llamada por versión de queja."
+  - name: complaints_ai
+    description: "Una fila por queja, con la categoría que asignó la IA."
+    columns:
+      - name: complaint_id
+        data_tests: [unique, not_null]
+      - name: ai_category
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [account_takeover, phishing, service_issue, other]
+
+unit_tests:
+  - name: reglas_de_pagos
+    description: "Cada regla se rompe a propósito. También pasan los casos límite que son válidos."
+    model: stg_pagos
+    given:
+      - input: source('bronze', 'transactions_changes')
+        rows:
+          - {txn_id: correcto, amount: 500, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: "success "}
+          - {txn_id: reloj_5min, amount: 500, txn_ts: "2026-12-15 10:05:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: negativo, amount: -500, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: cero, amount: 0, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: llego_tarde, amount: 500, txn_ts: "2026-12-15 09:00:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: estado_raro, amount: 500, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: REVERSED}
+          - {txn_id: monto_vacio, amount: null, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: null, amount: 500, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: futuro, amount: 500, txn_ts: "2026-12-17 10:00:00", created_at: "2026-12-15 10:00:00", status: SUCCESS}
+          - {txn_id: dos_reglas, amount: -500, txn_ts: "2026-12-15 10:00:00", created_at: "2026-12-15 10:00:00", status: "???"}
+    expect:
+      rows:
+        - {txn_id: correcto, reglas_rotas: "array()"}
+        - {txn_id: reloj_5min, reglas_rotas: "array()"}
+        - {txn_id: negativo, reglas_rotas: 'array("monto_positivo")'}
+        - {txn_id: cero, reglas_rotas: 'array("monto_positivo")'}
+        - {txn_id: llego_tarde, reglas_rotas: "array()"}
+        - {txn_id: estado_raro, reglas_rotas: 'array("estado_conocido")'}
+        - {txn_id: monto_vacio, reglas_rotas: 'array("monto_positivo")'}
+        - {txn_id: null, reglas_rotas: 'array("tiene_id")'}
+        - {txn_id: futuro, reglas_rotas: 'array("fecha_no_futura")'}
+        - {txn_id: dos_reglas, reglas_rotas: 'array("monto_positivo", "estado_conocido")'}

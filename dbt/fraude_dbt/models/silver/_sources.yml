@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: bronze
+    database: workspace
+    schema: atliq_bronze
+    tables:
+      - name: transactions_changes
+      - name: users_changes
+      - name: devices_changes
+      - name: complaints_changes
+      - name: payment_decisions_changes
+      - name: case_reviews_changes
+      - name: fraud_truth_changes

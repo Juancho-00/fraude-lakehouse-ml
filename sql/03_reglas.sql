@@ -21,14 +21,14 @@ DECLARE
   v_level TEXT;
   v_score INT;
 BEGIN
-  
+
   -- Usuario inexistente
   SELECT u.status INTO v_status FROM users u WHERE u.user_id = p_user;
   IF v_status IS NULL THEN
     RETURN QUERY SELECT 'DECLINE'::TEXT, ARRAY['La cuenta del cliente no existe']::TEXT[];
     RETURN;
   END IF;
-  
+
   -- Cuenta congelada
   IF v_status = 'blocked' THEN
     RETURN QUERY SELECT 'DECLINE'::TEXT, ARRAY['La cuenta del cliente está congelada']::TEXT[];

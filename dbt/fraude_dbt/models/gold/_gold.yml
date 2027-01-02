@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: payment_features
+    description: "Variables del modelo: una fila por pago, solo con información previa al pago."
+    columns:
+      - name: txn_id
+        data_tests: [unique, not_null]
+  - name: receiver_profile
+    description: "Foto actual de cada cliente como receptor de dinero. No usar para entrenar."
+    columns:
+      - name: user_id
+        data_tests: [unique, not_null]
+  - name: fraud_labels
+    description: "is_fraud por pago: primero el analista, luego la respuesta del simulador."
+    columns:
+      - name: txn_id
+        data_tests: [unique, not_null]
+  - name: daily_summary
+    description: "Una fila por día de India: pagos, fraude, dinero detenido, quejas y cuarentena."
+    columns:
+      - name: day
+        data_tests: [unique, not_null]
+
+unit_tests:
+  - name: variables_sin_fuga
+    description: "Cada variable usa solo lo que se sabía antes del pago. Ej.: la queja llega el día 11, así que P7 no la ve y P9 sí."
+    model: payment_features
+    given:
+      - input: ref('transactions')
+        rows:
+          - {txn_id: P1, txn_ts: "2026-12-10 12:00:00", payer_user_id: ana, payee_vpa: "mula@atliq", payee_type: P2P, amount: 100, device_id: D_ana, status: SUCCESS}
+          - {txn_id: P2, txn_ts: "2026-12-10 12:05:00", payer_user_id: ana, payee_vpa: "mula@atliq", payee_type: P2P, amount: 300, device_id: D_ana, status: SUCCESS}
+          - {txn_id: P3, txn_ts: "2026-12-10 13:00:00", payer_user_id: beto, payee_vpa: "mula@atliq", payee_type: P2P, amount: 100, device_id: D_beto, status: SUCCESS}
+          - {txn_id: P4, txn_ts: "2026-12-10 14:00:00", payer_user_id: ana, payee_vpa: "tienda@apbiz", payee_type: P2M, amount: 1000, device_id: D_ana, status: SUCCESS}
+          - {txn_id: P5, txn_ts: "2026-12-10 15:00:00", payer_user_id: mula, payee_vpa: "ana@atliq", payee_type: P2P, amount: 100, device_id: D_GRANJA, status: SUCCESS}
+          - {txn_id: P6, txn_ts: "2026-12-10 16:00:00", payer_user_id: caro, payee_vpa: "ana@atliq", payee_type: P2P, amount: 100, device_id: D_GRANJA, status: SUCCESS}
+          - {txn_id: P7, txn_ts: "2026-12-10 17:00:00", payer_user_id: beto, payee_vpa: "mula@atliq", payee_type: P2P, amount: 100, device_id: D_beto, status: SUCCESS}
+          - {txn_id: P8, txn_ts: "2026-12-10 18:00:00", payer_user_id: dani, payee_vpa: "ana@atliq", payee_type: P2P, amount: 100, device_id: D_GRANJA, status: SUCCESS}
+          - {txn_id: P9, txn_ts: "2026-12-12 12:00:00", payer_user_id: caro, payee_vpa: "mula@atliq", payee_type: P2P, amount: 100, device_id: D_caro, status: FAILED}
+          - {txn_id: P10, txn_ts: "2026-12-20 12:00:00", payer_user_id: dani, payee_vpa: "mula@atliq", payee_type: P2P, amount: 100, device_id: D_dani, status: SUCCESS}
+      - input: ref('complaints_ai')
+        rows:
+          - {complaint_id: C1, txn_id: P1, raised_at: "2026-12-11 12:00:00", ai_category: phishing}
+          - {complaint_id: C2, txn_id: P3, raised_at: "2026-12-11 12:00:00", ai_category: service_issue}
+      - input: ref('devices')
+        rows:
+          - {device_id: D_ana, user_id: ana, first_seen_at: "2026-09-01 12:00:00"}
+          - {device_id: D_beto, user_id: beto, first_seen_at: "2026-09-01 12:00:00"}
+          - {device_id: D_caro, user_id: caro, first_seen_at: "2026-09-01 12:00:00"}
+          - {device_id: D_dani, user_id: dani, first_seen_at: "2026-09-01 12:00:00"}
+          - {device_id: D_mula, user_id: mula, first_seen_at: "2026-09-01 12:00:00"}
+          - {device_id: D_GRANJA, user_id: mula, first_seen_at: "2026-12-10 11:00:00"}
+      - input: ref('users')
+        rows:
+          - {user_id: ana, upi_id: "ana@atliq", signup_ts: "2026-09-01 12:00:00"}
+          - {user_id: beto, upi_id: "beto@atliq", signup_ts: "2026-09-01 12:00:00"}
+          - {user_id: caro, upi_id: "caro@atliq", signup_ts: "2026-09-01 12:00:00"}
+          - {user_id: dani, upi_id: "dani@atliq", signup_ts: "2026-09-01 12:00:00"}
+          - {user_id: mula, upi_id: "mula@atliq", signup_ts: "2026-09-01 12:00:00"}
+    expect:
+      rows:
+        - {txn_id: P1, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 0, receiver_account_age_days: 100, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P2, payments_last_10m: 1, is_new_payee: 0, times_usual_amount: 3.0, receiver_senders_7d: 1, receiver_account_age_days: 100, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P3, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 1, receiver_account_age_days: 100, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P4, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 5.0, receiver_senders_7d: 0, receiver_account_age_days: 365, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P5, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 0, receiver_account_age_days: 100, is_new_phone: 1, is_someone_elses_phone: 0, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P6, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 1, receiver_account_age_days: 100, is_new_phone: 1, is_someone_elses_phone: 1, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P7, payments_last_10m: 0, is_new_payee: 0, times_usual_amount: 1.0, receiver_senders_7d: 2, receiver_account_age_days: 100, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P8, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 2, receiver_account_age_days: 100, is_new_phone: 1, is_someone_elses_phone: 1, receiver_on_shared_phone: 0, receiver_fraud_complaints: 0}
+        - {txn_id: P9, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 2, receiver_account_age_days: 102, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 1, receiver_fraud_complaints: 1}
+        - {txn_id: P10, payments_last_10m: 0, is_new_payee: 1, times_usual_amount: 1.0, receiver_senders_7d: 0, receiver_account_age_days: 110, is_new_phone: 0, is_someone_elses_phone: 0, receiver_on_shared_phone: 1, receiver_fraud_complaints: 1}

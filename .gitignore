@@ -1,6 +1,10 @@
+.vscode/
 .venv/
 .env
 _referencia/
 __pycache__
 .databricks
 mlruns
+# dbt
+dbt/**/target/
+dbt/**/logs/
